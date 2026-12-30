@@ -1,5 +1,11 @@
 # VesKey
 
+<p align="center">
+  <img src="app/src/main/res/drawable-nodpi/veskey_logo.webp" alt="VesKey logo" width="192" />
+</p>
+
+Logo artwork: [HoYoverse CDN](https://fastcdn.hoyoverse.com/content-v2/hk4e/166131/637cbf59ea709e25f236b1039ba0b80d_5147141780292511785.png).
+
 **A fully loaded Android keyboard project.** VesKey carries the KEYBOard codebase forward with a broader set of typing tools, language layouts, translation, emoji, clipboard, and customization features. It is built as a feature-rich keyboard rather than a minimalist one.
 
 Main repository: [github.com/myzert/VesKey](https://github.com/myzert/VesKey)
