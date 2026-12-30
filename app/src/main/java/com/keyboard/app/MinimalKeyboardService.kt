@@ -194,7 +194,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         val request = suggestionRequestId
         autoCorrector.suggestions(word, getTypingLanguageCode()) { options ->
             if (request == suggestionRequestId && currentInputConnection?.getTextBeforeCursor(160, 0)?.toString()?.endsWith(word) == true) {
-                keyboardView?.setWordSuggestions(word, options)
+                keyboardView?.setWordSuggestions(word, mergeSuggestions(word, options))
             }
         }
     }
@@ -308,10 +308,13 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         val request = suggestionRequestId
         autoCorrector.suggestions(word, getTypingLanguageCode()) { options ->
             if (request == suggestionRequestId && currentInputConnection?.getTextBeforeCursor(160, 0)?.toString()?.endsWith(word) == true) {
-                keyboardView?.setWordSuggestions(word, options)
+                keyboardView?.setWordSuggestions(word, mergeSuggestions(word, options))
             }
         }
     }
+
+    private fun mergeSuggestions(word: String, corrections: List<String>): List<String> =
+        (EmojiData.suggestionsForWord(word) + corrections).distinct().take(3)
 
     override fun onKeyEvent(keyCode: Int) {
         onKeyEventWithMeta(keyCode, 0)

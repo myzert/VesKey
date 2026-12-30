@@ -2,6 +2,7 @@ package com.keyboard.app
 
 import android.content.Context
 import android.graphics.Paint
+import java.util.Locale
 
 /**
  * Categorized open-source Unicode Emoji dataset (Unicode Standard / CLDR categories).
@@ -28,6 +29,20 @@ object EmojiData {
     private const val MAX_RECENT = 30
 
     private val filteredCache = HashMap<Category, List<String>>()
+    private val emojiSuggestions = mapOf(
+        "hello" to listOf("👋", "😊"), "hi" to listOf("👋", "🙂"), "hai" to listOf("👋", "🙂"), "halo" to listOf("👋", "😊"),
+        "love" to listOf("❤️", "🥰", "😍"), "cinta" to listOf("❤️", "🥰"), "sayang" to listOf("🥰", "❤️"),
+        "happy" to listOf("😊", "😄", "🥳"), "senang" to listOf("😊", "😄"), "sad" to listOf("😢", "🥺"), "sedih" to listOf("😢", "🥺"),
+        "laugh" to listOf("😂", "🤣"), "ngakak" to listOf("😂", "🤣"), "thanks" to listOf("🙏", "❤️"),
+        "makasih" to listOf("🙏", "😊"), "terima" to listOf("🙏", "❤️"), "morning" to listOf("🌅", "☀️"), "pagi" to listOf("🌅", "☀️"),
+        "night" to listOf("🌙", "✨"), "malam" to listOf("🌙", "✨"), "fire" to listOf("🔥", "💯"), "keren" to listOf("🔥", "😎"),
+        "cat" to listOf("🐱", "😺"), "kucing" to listOf("🐱", "😺"), "dog" to listOf("🐶", "🐕"), "anjing" to listOf("🐶", "🐕"),
+        "coffee" to listOf("☕", "😋"), "kopi" to listOf("☕", "😋"), "food" to listOf("🍽️", "😋"), "makan" to listOf("🍽️", "😋"),
+        "congrats" to listOf("🎉", "🥳"), "selamat" to listOf("🎉", "🥳"), "birthday" to listOf("🎂", "🎁"), "ultah" to listOf("🎂", "🎁"),
+        "ok" to listOf("👍", "👌"), "oke" to listOf("👍", "👌"), "yes" to listOf("✅", "👍"), "ya" to listOf("✅", "👍")
+    )
+
+    fun suggestionsForWord(word: String): List<String> = emojiSuggestions[word.lowercase(Locale.ROOT)].orEmpty()
 
     fun getEmojis(context: Context, category: Category, paint: Paint): List<String> {
         if (category == Category.RECENT) {
