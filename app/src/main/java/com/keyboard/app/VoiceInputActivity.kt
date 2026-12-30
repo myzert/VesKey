@@ -49,7 +49,16 @@ class VoiceInputActivity : Activity() {
         private const val REQUEST_SPEECH = 2001
 
         fun localeFor(lang: LanguageLayouts.KeyboardLang): String = when (lang) {
+            LanguageLayouts.KeyboardLang.EN -> "en-US"
             LanguageLayouts.KeyboardLang.ID -> "id-ID"
+            LanguageLayouts.KeyboardLang.ES -> "es-ES"
+            LanguageLayouts.KeyboardLang.FR -> "fr-FR"
+            LanguageLayouts.KeyboardLang.DE -> "de-DE"
+            LanguageLayouts.KeyboardLang.PT -> "pt-BR"
+            LanguageLayouts.KeyboardLang.IT -> "it-IT"
+            LanguageLayouts.KeyboardLang.TR -> "tr-TR"
+            LanguageLayouts.KeyboardLang.NL -> "nl-NL"
+            LanguageLayouts.KeyboardLang.PL -> "pl-PL"
             LanguageLayouts.KeyboardLang.JA -> "ja-JP"
             LanguageLayouts.KeyboardLang.AR -> "ar-SA"
             LanguageLayouts.KeyboardLang.RU -> "ru-RU"

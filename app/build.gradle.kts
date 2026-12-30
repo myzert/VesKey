@@ -38,6 +38,4 @@ android {
     }
 }
 
-// Zero-bloat: Pure Android framework APIs, no external UI/telemetry/AI libraries.
-dependencies {
-}
+// Native Android IME and UI; translation uses lightweight HTTPS requests.

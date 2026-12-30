@@ -5,8 +5,8 @@ import android.graphics.Paint
 
 /**
  * Categorized open-source Unicode Emoji dataset (Unicode Standard / CLDR categories).
- * Uses Android's Paint.hasGlyph() to filter out sequences unsupported by the device font
- * (NotoColorEmoji / system emoji font), preventing missing-glyph boxes without any
+ * Uses Android's system emoji font (Google Noto Color Emoji on most Android devices) and
+ * Paint.hasGlyph() to filter out sequences unsupported by the device, preventing missing-glyph boxes without any
  * external library or network permission.
  */
 object EmojiData {
@@ -34,7 +34,8 @@ object EmojiData {
             return getRecentEmojis(context)
         }
         return filteredCache.getOrPut(category) {
-            rawCategoryMap[category].orEmpty().filter { emoji ->
+            val source = if (category == Category.PEOPLE) peopleWithSkinTones else rawCategoryMap[category].orEmpty()
+            source.filter { emoji ->
                 paint.hasGlyph(emoji)
             }
         }
@@ -64,6 +65,22 @@ object EmojiData {
         "😀", "😂", "🥰", "😍", "😭", "🙏", "👍", "❤️", "🔥", "✨",
         "🎉", "😊", "🤔", "😎", "🥳", "👌", "💯", "🙌", "🤣", "🥺"
     )
+
+    private val peopleWithSkinTones: List<String> by lazy {
+        val tones = listOf("🏻", "🏼", "🏽", "🏾", "🏿")
+        val bases = listOf(
+            "👋", "🤚", "🖐️", "✋", "🖖", "🫱", "🫲", "🫳", "🫴", "🫷", "🫸", "👌", "🤌", "🤏",
+            "✌️", "🤞", "🫰", "🤟", "🤘", "🤙", "👈", "👉", "👆", "👇", "☝️", "🫵", "👍", "👎",
+            "✊", "👊", "🤛", "🤜", "👏", "🙌", "🫶", "👐", "🤲", "🙏", "💅", "🤳", "💪",
+            "🦵", "🦶", "👂", "🦻", "👃", "👶", "🧒", "🧑", "👨", "👩", "🧓", "👴", "👵"
+        )
+        val variants = buildList {
+            addAll(peopleList)
+            bases.forEach { base -> tones.forEach { tone -> add(base + tone) } }
+            addAll(listOf("🧑‍🤝‍🧑", "👭", "👬", "🧑‍❤️‍🧑", "👩‍❤️‍👩", "👨‍❤️‍👨", "👩‍❤️‍👨", "🫂"))
+        }
+        variants.distinct()
+    }
 
     private val smileysList = listOf(
         "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃",

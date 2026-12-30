@@ -2,13 +2,28 @@ package com.keyboard.app
 
 /**
  * Multi-language keyboard layout definitions and offline Romaji -> Hiragana engine.
- * Supports English, Indonesian, Japanese (Romaji), Arabic, and Russian.
+ * Supports common Latin layouts, Japanese (Romaji), Arabic, and Russian.
  */
 object LanguageLayouts {
+
+    enum class KeyboardOrder(val code: String, val title: String) {
+        LANGUAGE("language", "Language default"),
+        QWERTY("qwerty", "QWERTY"),
+        ABC("abc", "ABC"),
+        ZYX("zyx", "ZYX")
+    }
 
     enum class KeyboardLang(val code: String, val displayName: String, val spaceLabel: String) {
         EN("en", "English", "English"),
         ID("id", "Indonesia", "Indonesia"),
+        ES("es", "Español", "Español"),
+        FR("fr", "Français (AZERTY)", "Français"),
+        DE("de", "Deutsch (QWERTZ)", "Deutsch"),
+        PT("pt", "Português", "Português"),
+        IT("it", "Italiano", "Italiano"),
+        TR("tr", "Türkçe", "Türkçe"),
+        NL("nl", "Nederlands", "Nederlands"),
+        PL("pl", "Polski", "Polski"),
         JA("ja", "日本語 (Romaji)", "日本語"),
         AR("ar", "العربية", "العربية"),
         RU("ru", "Русский", "Русский")
@@ -24,6 +39,17 @@ object LanguageLayouts {
         listOf("й", "ц", "у", "к", "е", "н", "г", "ш", "щ", "з", "х"),
         listOf("ф", "ы", "в", "а", "п", "р", "о", "л", "д", "ж", "э"),
         listOf("я", "ч", "с", "м", "и", "т", "ь", "б", "ю")
+    )
+
+    val latinRows: Map<KeyboardLang, List<String>> = mapOf(
+        KeyboardLang.ES to listOf("qwertyuiop", "asdfghjklñ", "zxcvbnm"),
+        KeyboardLang.FR to listOf("azertyuiop", "qsdfghjklm", "wxcvbn"),
+        KeyboardLang.DE to listOf("qwertzuiop", "asdfghjklö", "yxcvbnm"),
+        KeyboardLang.PT to listOf("qwertyuiop", "asdfghjklç", "zxcvbnm"),
+        KeyboardLang.IT to listOf("qwertyuiop", "asdfghjklò", "zxcvbnm"),
+        KeyboardLang.TR to listOf("qwertyuıop", "asdfghjklş", "zxcvbnmöç"),
+        KeyboardLang.NL to listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
+        KeyboardLang.PL to listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
     )
 
     private val romajiMap: Map<String, String> = mapOf(

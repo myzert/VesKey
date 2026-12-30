@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -25,7 +26,9 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.OverScroller
 import java.io.File
+import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * High-performance native Canvas keyboard with:
@@ -34,7 +37,7 @@ import kotlin.math.abs
  * - 4-column Feature Menu Grid (Themes, Clipboard, Text Edit, Translate, Number Row, Numpad, etc.)
  * - Auto/Manual Number-Only Numpad mode
  * - Categorized open-source Unicode Emoji picker with bottom SVG tabs & fling scroll
- * - Live Translate Bar + Language Picker above QWERTY (100% offline open-source)
+ * - Live Translate Bar + Language Picker above QWERTY (Google Translate web endpoint)
  * - Long-press unique Unicode & Latin diacritics popup + key press preview bubble
  * - Spacebar cursor glide (toggleable Gesture / Non-Gesture)
  */
@@ -46,13 +49,12 @@ class KeyboardLayoutView @JvmOverloads constructor(
     interface KeyboardListener {
         fun onText(text: String)
         fun onDelete()
+        fun onDeleteWord() { onDelete() }
         fun onKeyEvent(keyCode: Int)
         fun onEnterAction(forceNewline: Boolean) {}
         fun onKeyEventWithMeta(keyCode: Int, metaState: Int) {}
         fun onContextAction(actionId: Int) {}
         fun onCommitReplace(deleteCount: Int, text: String) {}
-        fun getActiveFieldText(): String = ""
-        fun replaceActiveFieldText(newText: String) {}
         fun onStartVoiceInput(lang: LanguageLayouts.KeyboardLang) {}
         fun onShowSystemImePicker() {}
         fun onResizeFinished(heightScale: Float, widthScale: Float, bottomOffsetDp: Float) {}
@@ -60,6 +62,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
         fun onSettingIntChanged(key: String, value: Int) {}
         fun onSettingStringChanged(key: String, value: String) {}
         fun onOpenSettings() {}
+        fun onTranslateCurrentText(target: TranslateData.Lang) {}
+        fun onReplaceWord(word: String, replacement: String) {}
     }
 
     private enum class KeyboardMode {
@@ -211,7 +215,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private var currentLang = LanguageLayouts.KeyboardLang.EN
+    private var keyboardOrder = LanguageLayouts.KeyboardOrder.QWERTY
     private var romajiBuffer = StringBuilder()
+    private val latinRowsCache = mutableMapOf<Pair<LanguageLayouts.KeyboardLang, LanguageLayouts.KeyboardOrder>, List<List<KeySpec>>>()
 
     fun reloadCustomSound() {
         soundFeedback.reloadCustomSound()
@@ -221,6 +227,49 @@ class KeyboardLayoutView @JvmOverloads constructor(
         if (currentLang != lang) {
             currentLang = lang
             romajiBuffer.clear()
+            if (width > 0 && height > 0) relayoutAllKeys()
+            invalidate()
+        }
+    }
+
+    private fun latinRowsFor(lang: LanguageLayouts.KeyboardLang): List<List<KeySpec>> =
+        latinRowsCache.getOrPut(lang to keyboardOrder) { buildLatinRows(lang) }
+
+    private fun buildLatinRows(lang: LanguageLayouts.KeyboardLang): List<List<KeySpec>> {
+        val qwertyRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+        val localeRows = LanguageLayouts.latinRows[lang] ?: alphaRows.take(3).map { row ->
+            row.mapNotNull { it.output?.singleOrNull()?.takeIf { ch -> ch.isLetter() } }.joinToString("")
+        }
+        val sourceRows = if (keyboardOrder == LanguageLayouts.KeyboardOrder.LANGUAGE) localeRows else qwertyRows
+        val letters = when (keyboardOrder) {
+            LanguageLayouts.KeyboardOrder.LANGUAGE -> localeRows
+            LanguageLayouts.KeyboardOrder.QWERTY -> qwertyRows
+            else -> {
+                val all = qwertyRows.joinToString("").toList().let { chars ->
+                    if (keyboardOrder == LanguageLayouts.KeyboardOrder.ABC) chars.sorted() else chars.sortedDescending()
+                }
+                var offset = 0
+                sourceRows.map { row -> all.subList(offset, offset + row.length).joinToString("").also { offset += row.length } }
+            }
+        }
+        val top = letters[0].map { KeySpec(it.toString(), it.toString()) }
+        val middle = letters[1].map { KeySpec(it.toString(), it.toString()) }
+        val bottom = listOf(KeySpec("SHIFT", action = KeyAction.SHIFT, weight = 1.45f, isSpecial = true)) +
+            letters[2].map { KeySpec(it.toString(), it.toString()) } +
+            listOf(KeySpec("DEL", action = KeyAction.BACKSPACE, weight = 1.45f, isSpecial = true, repeatable = true))
+        return listOf(top, middle, bottom, alphaRows[3])
+    }
+
+    fun setAutoCapitalizeNext() {
+        if (autoCapitalizeEnabled && mode == KeyboardMode.ALPHA && shiftState == ShiftState.OFF) {
+            shiftState = ShiftState.SHIFTED
+            invalidate()
+        }
+    }
+
+    fun setKeyboardOrder(order: LanguageLayouts.KeyboardOrder) {
+        if (keyboardOrder != order) {
+            keyboardOrder = order
             if (width > 0 && height > 0) relayoutAllKeys()
             invalidate()
         }
@@ -302,15 +351,44 @@ class KeyboardLayoutView @JvmOverloads constructor(
     // Live Translate Bar (sits in top bar above QWERTY just like screenshot 2)
     private var tlBarActive = false
     private var tlSelectingLang = false
-    private var tlFromField = false
     private var tlTargetLang = TranslateData.Lang.EN
-    private var tlInputText = ""
-    private var tlOutputText = ""
+    private var translationStatusText = ""
     private val tlCloseRect = RectF()
     private val tlLangBtnRect = RectF()
-    private val tlInsertBtnRect = RectF()
+    private val tlActionBtnRect = RectF()
     private val tlLangGridRects = mutableListOf<RectF>()
     private val tlLangList = TranslateData.targetLanguages()
+    var autocompleteEnabled: Boolean = true
+    private var suggestedWord = ""
+    private var wordSuggestions: List<String> = emptyList()
+    private val wordSuggestionRects = mutableListOf<RectF>()
+    private var translationLoading = false
+
+    fun setTranslationStatus(message: String?, loading: Boolean = false) {
+        translationLoading = loading
+        translationStatusText = message.orEmpty()
+        invalidate()
+    }
+
+    fun setWordSuggestions(word: String, suggestions: List<String>) {
+        suggestedWord = word
+        wordSuggestions = if (autocompleteEnabled) {
+            suggestions.filter { it.isNotBlank() && !it.equals(word, ignoreCase = true) }.distinct().take(3)
+        } else emptyList()
+        invalidate()
+    }
+
+    var swipeTypingEnabled: Boolean = true
+    private var swipePointerId = MotionEvent.INVALID_POINTER_ID
+    private var swipeLastX = 0f
+    private var swipeLastY = 0f
+    private var swipeLastOutput = ""
+    private var swipeText = StringBuilder()
+    private var swipeActive = false
+    private var backspaceGesturePointerId = MotionEvent.INVALID_POINTER_ID
+    private var backspaceDownX = 0f
+    private var backspaceDownY = 0f
+    private var backspaceGestureTriggered = false
 
     // 4-column Menu Grid (screenshot 6)
     private data class MenuTile(val id: String, val label: String, var active: Boolean = false, val rect: RectF = RectF())
@@ -336,9 +414,16 @@ class KeyboardLayoutView @JvmOverloads constructor(
     // Lightweight in-memory clipboard history
     private val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     private val clipboardHistory = mutableListOf<String>()
+    private val clipboardPinned = context.getSharedPreferences(CLIPBOARD_PREFS, Context.MODE_PRIVATE)
+        .getStringSet(CLIPBOARD_PINNED_KEY, emptySet()).orEmpty().toMutableSet()
     private val clipboardItemRects = mutableListOf<RectF>()
+    private val clipboardPinRects = mutableListOf<RectF>()
     private val clipboardBackRect = RectF()
     private val clipboardClearRect = RectF()
+
+    init {
+        clipboardHistory.addAll(clipboardPinned.take(6))
+    }
 
     // Text Editing Panel (circular D-pad + quick actions, screenshot 5)
     private val editUpRect = RectF()
@@ -607,6 +692,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private var currentEmojiList: List<String> = emptyList()
     private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("Noto Color Emoji", Typeface.NORMAL)
     }
     private val emojiTabRects = Array(EmojiData.Category.values().size) { RectF() }
     private val emojiCategoryBarRect = RectF()
@@ -626,6 +712,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private var velocityTracker: VelocityTracker? = null
 
     private var currentImeAction: Int = android.view.inputmethod.EditorInfo.IME_ACTION_NONE
+    private var autoCapitalizeEnabled = true
 
     fun setEditorInfo(inputType: Int, imeOptions: Int) {
         val noEnterAction = (imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
@@ -635,6 +722,16 @@ class KeyboardLayoutView @JvmOverloads constructor(
             imeOptions and android.view.inputmethod.EditorInfo.IME_MASK_ACTION
         }
         val cls = inputType and InputType.TYPE_MASK_CLASS
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        autoCapitalizeEnabled = cls == InputType.TYPE_CLASS_TEXT && variation !in setOf(
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT,
+            InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        )
+        shiftState = if (autoCapitalizeEnabled) ShiftState.SHIFTED else ShiftState.OFF
         val shouldNumpad = cls == InputType.TYPE_CLASS_NUMBER ||
             cls == InputType.TYPE_CLASS_PHONE ||
             cls == InputType.TYPE_CLASS_DATETIME
@@ -698,7 +795,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
             val base = when (currentLang) {
                 LanguageLayouts.KeyboardLang.AR -> arabicKeyRows
                 LanguageLayouts.KeyboardLang.RU -> russianKeyRows
-                else -> alphaRows
+                else -> latinRowsFor(currentLang)
             }
             val withNum = if (showNumberRow) listOf(numberRowKeys) + base else base
             if (showFnKeysRow) listOf(fnBarKeys) + withNum else withNum
@@ -716,8 +813,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val text = clip.getItemAt(0).coerceToText(context)?.toString()?.trim() ?: return
         if (text.isNotEmpty() && !clipboardHistory.contains(text)) {
             clipboardHistory.add(0, text)
-            if (clipboardHistory.size > 6) {
-                clipboardHistory.removeAt(clipboardHistory.lastIndex)
+            while (clipboardHistory.size > 6) {
+                val removable = clipboardHistory.indexOfLast { it !in clipboardPinned }
+                if (removable < 0) {
+                    clipboardHistory.remove(text)
+                    break
+                }
+                clipboardHistory.removeAt(removable)
             }
         }
     }
@@ -917,7 +1019,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val alphaWithRows = buildList {
             if (showFnKeysRow) add(fnBarKeys)
             if (showNumberRow) add(numberRowKeys)
-            addAll(alphaRows)
+            addAll(latinRowsFor(currentLang))
         }
         val arWithRows = buildList {
             if (showFnKeysRow) add(fnBarKeys)
@@ -930,6 +1032,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
             addAll(russianKeyRows)
         }
         computeBoundsFor(alphaWithRows, w, h, true)
+        for (lang in LanguageLayouts.latinRows.keys) {
+            val localized = buildList {
+                if (showFnKeysRow) add(fnBarKeys)
+                if (showNumberRow) add(numberRowKeys)
+                addAll(latinRowsFor(lang))
+            }
+            computeBoundsFor(localized, w, h, true)
+        }
         computeBoundsFor(arWithRows, w, h, false)
         computeBoundsFor(ruWithRows, w, h, false)
         computeBoundsFor(symbols1Rows, w, h, false)
@@ -962,7 +1072,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         // Live Translate Bar bounds
         tlCloseRect.set(pad, top, pad + 32f * density, top + btnH)
         tlLangBtnRect.set(tlCloseRect.right + 6f * density, top, tlCloseRect.right + 114f * density, top + btnH)
-        tlInsertBtnRect.set(totalWidth - pad - 68f * density, top, totalWidth - pad, top + btnH)
+        tlActionBtnRect.set(totalWidth - pad - 86f * density, top, totalWidth - pad, top + btnH)
     }
 
     private fun computeTranslateLangGridBounds(totalWidth: Float, totalHeight: Float) {
@@ -1014,6 +1124,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     private fun computeClipboardBounds(totalWidth: Float, totalHeight: Float) {
         clipboardItemRects.clear()
+        clipboardPinRects.clear()
         val pad = 10f * density
         val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
         val footerH = 38f * density
@@ -1022,7 +1133,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         clipboardBackRect.set(pad, footerTop, pad + btnW, footerTop + footerH)
         clipboardClearRect.set(totalWidth - pad - btnW, footerTop, totalWidth - pad, footerTop + footerH)
 
-        val listTop = topPaddingPx + 4f * density
+        val listTop = topPaddingPx + 24f * density
         val listBottom = footerTop - 8f * density
         val cols = 2
         val rows = 3
@@ -1034,7 +1145,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
             for (c in 0 until cols) {
                 val left = pad + c * (cellW + gap)
                 val top = listTop + r * (cellH + gap)
-                clipboardItemRects.add(RectF(left, top, left + cellW, top + cellH))
+                val rect = RectF(left, top, left + cellW, top + cellH)
+                clipboardItemRects.add(rect)
+                val pinSize = 34f * density
+                clipboardPinRects.add(RectF(rect.right - pinSize, rect.top, rect.right, rect.top + pinSize))
             }
         }
     }
@@ -1140,10 +1254,16 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val listTop = topPaddingPx + 6f * density
         val listBottom = footerTop - 8f * density
         val gap = 7f * density
-        val cellH = ((listBottom - listTop - gap * (langs.size - 1)) / langs.size).coerceAtLeast(32f * density)
+        val cols = 2
+        val rows = (langs.size + cols - 1) / cols
+        val cellW = (totalWidth - pad * 2 - gap) / cols
+        val cellH = ((listBottom - listTop - gap * (rows - 1)) / rows).coerceAtLeast(22f * density)
         for (i in langs.indices) {
-            val top = listTop + i * (cellH + gap)
-            langMenuRects.add(RectF(pad, top, totalWidth - pad, top + cellH))
+            val row = i / cols
+            val col = i % cols
+            val left = pad + col * (cellW + gap)
+            val top = listTop + row * (cellH + gap)
+            langMenuRects.add(RectF(left, top, left + cellW, top + cellH))
         }
     }
 
@@ -1411,6 +1531,33 @@ class KeyboardLayoutView @JvmOverloads constructor(
         canvas.drawRoundRect(menuBtnRect, btnR, btnR, bgPaint)
         drawMenuGridIcon(canvas, menuBtnRect.centerX(), menuBtnRect.centerY(), if (mode == KeyboardMode.MENU) colorActiveText else colorText)
 
+        wordSuggestionRects.clear()
+        if (wordSuggestions.isNotEmpty() && !tlBarActive) {
+            val gap = 5f * density
+            val left = menuBtnRect.right + gap
+            val right = width - 8f * density
+            val slotW = ((right - left - gap * (wordSuggestions.size - 1)) / wordSuggestions.size).coerceAtLeast(42f * density)
+            textPaint.textSize = barTextSizePx
+            val fm = textPaint.fontMetrics
+            val baseline = -(fm.ascent + fm.descent) / 2f
+            for (i in wordSuggestions.indices) {
+                val rect = RectF(left + i * (slotW + gap), menuBtnRect.top, left + i * (slotW + gap) + slotW, menuBtnRect.bottom)
+                wordSuggestionRects.add(rect)
+                bgPaint.color = specialColor
+                canvas.drawRoundRect(rect, 7f * density, 7f * density, bgPaint)
+                textPaint.color = colorText
+                val suggestion = wordSuggestions[i]
+                val maxTextWidth = (rect.width() - 16f * density).coerceAtLeast(1f)
+                val visibleChars = textPaint.breakText(suggestion, true, maxTextWidth, null)
+                val label = if (visibleChars < suggestion.length && visibleChars > 1) {
+                    suggestion.take(visibleChars - 1) + "…"
+                } else suggestion.take(visibleChars.coerceAtLeast(1))
+                canvas.drawText(label, rect.centerX(), rect.centerY() + baseline, textPaint)
+            }
+            pinnedSlotRects.clear()
+            return
+        }
+
         pinnedSlotRects.clear()
         val gap = 8f * density
         val slotW = menuBtnRect.width()
@@ -1454,19 +1601,24 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
         // Live preview text in middle
         val midLeft = tlLangBtnRect.right + 6f * density
-        val midRight = tlInsertBtnRect.left - 6f * density
+        val midRight = tlActionBtnRect.left - 6f * density
         val preview = when {
-            tlOutputText.isNotEmpty() -> tlOutputText.take(24)
-            tlInputText.isNotEmpty() -> tlInputText.take(24)
-            else -> "Type to translate..."
+            translationLoading -> "Translating…"
+            translationStatusText.isNotEmpty() -> translationStatusText
+            else -> "Translate current chat text"
         }
-        textPaint.color = if (tlOutputText.isNotEmpty()) colorText else colorHint
-        canvas.drawText(preview, (midLeft + midRight) / 2f, tlLangBtnRect.centerY() + baseline, textPaint)
+        textPaint.color = if (translationStatusText.isNotEmpty()) colorText else colorHint
+        val maxPreviewWidth = (midRight - midLeft - 8f * density).coerceAtLeast(1f)
+        val visibleChars = textPaint.breakText(preview, true, maxPreviewWidth, null)
+        val previewLabel = if (visibleChars < preview.length && visibleChars > 1) {
+            preview.take(visibleChars - 1) + "…"
+        } else preview.take(visibleChars.coerceAtLeast(1))
+        canvas.drawText(previewLabel, (midLeft + midRight) / 2f, tlLangBtnRect.centerY() + baseline, textPaint)
 
-        bgPaint.color = if (tlOutputText.isNotEmpty()) activeColor else specialColor
-        canvas.drawRoundRect(tlInsertBtnRect, btnR, btnR, bgPaint)
-        textPaint.color = if (tlOutputText.isNotEmpty()) colorActiveText else colorHint
-        canvas.drawText("✓ TL", tlInsertBtnRect.centerX(), tlInsertBtnRect.centerY() + baseline, textPaint)
+        bgPaint.color = if (translationLoading) specialColor else activeColor
+        canvas.drawRoundRect(tlActionBtnRect, btnR, btnR, bgPaint)
+        textPaint.color = colorActiveText
+        canvas.drawText(if (translationLoading) "…" else "Translate", tlActionBtnRect.centerX(), tlActionBtnRect.centerY() + baseline, textPaint)
     }
 
     private fun drawTranslateLangPicker(canvas: Canvas, keyColor: Int, specialColor: Int, activeColor: Int) {
@@ -1566,6 +1718,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
         textPaint.textSize = barTextSizePx
         val fm = textPaint.fontMetrics
         val baseline = -(fm.ascent + fm.descent) / 2f
+        textPaint.color = colorHint
+        canvas.drawText("Tap to paste · ☆ to pin", width / 2f, topPaddingPx + 14f * density, textPaint)
 
         if (clipboardHistory.isEmpty()) {
             textPaint.color = colorHint
@@ -1577,9 +1731,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 bgPaint.color = keyColor
                 canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, bgPaint)
                 val raw = clipboardHistory[i].replace("\n", " ")
-                val preview = if (raw.length > 22) raw.take(22) + "…" else raw
+                val preview = if (raw.length > 16) raw.take(16) + "…" else raw
                 textPaint.color = colorText
-                canvas.drawText(preview, rect.centerX(), rect.centerY() + baseline, textPaint)
+                canvas.drawText(preview, rect.left + 10f * density, rect.centerY() + baseline, textPaint)
+                textPaint.textSize = (barTextSizePx * 0.9f).coerceAtLeast(12f * density)
+                canvas.drawText(if (clipboardHistory[i] in clipboardPinned) "★" else "☆",
+                    clipboardPinRects[i].centerX(), clipboardPinRects[i].centerY() + baseline, textPaint)
+                textPaint.textSize = barTextSizePx
             }
         }
 
@@ -1839,6 +1997,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
                 if (action == MotionEvent.ACTION_DOWN && y <= topBarHeightPx + 4f * density) {
                     if (tlBarActive) return handleTranslateBarTap(x, y)
+                    for (i in wordSuggestionRects.indices) {
+                        if (i < wordSuggestions.size && wordSuggestionRects[i].contains(x, y)) {
+                            listener?.onReplaceWord(suggestedWord, wordSuggestions[i])
+                            setWordSuggestions("", emptyList())
+                            return true
+                        }
+                    }
                     if (!menuBtnRect.contains(x, y)) {
                         for (i in pinnedSlotRects.indices) {
                             if (i < pinnedTopBarIds.size && pinnedSlotRects[i].contains(x, y)) {
@@ -1897,9 +2062,27 @@ class KeyboardLayoutView @JvmOverloads constructor(
                         val enterVariants = listOf("↵", "➤")
                         scheduleLongPress(pointerId, key, enterVariants)
                     } else if (key.repeatable) {
+                        if (key.action == KeyAction.BACKSPACE && mode == KeyboardMode.ALPHA && !tlBarActive) {
+                            backspaceGesturePointerId = pointerId
+                            backspaceDownX = x
+                            backspaceDownY = y
+                            backspaceGestureTriggered = false
+                        }
                         handleKeyPress(key)
                         startKeyRepeat(pointerId, key)
                     } else {
+                        if (swipeTypingEnabled && currentLang != LanguageLayouts.KeyboardLang.JA && swipePointerId == MotionEvent.INVALID_POINTER_ID && mode == KeyboardMode.ALPHA && key.action == KeyAction.TEXT &&
+                            key.output?.singleOrNull()?.let(::isLatinSwipeKey) == true
+                        ) {
+                            swipePointerId = pointerId
+                            swipeLastX = x
+                            swipeLastY = y
+                            swipeLastOutput = key.output!!.let {
+                                if (isEffectiveShiftActive()) it.uppercase(Locale.forLanguageTag(currentLang.code)) else it
+                            }
+                            swipeText = StringBuilder(swipeLastOutput)
+                            swipeActive = false
+                        }
                         val variants = KeyPopupData.getVariants(key.label, isEffectiveShiftActive() && mode == KeyboardMode.ALPHA)
                         handleKeyPress(key)
                         if (variants.isNotEmpty()) {
@@ -1957,6 +2140,41 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     }
                 }
 
+                if (swipeTypingEnabled && swipePointerId != MotionEvent.INVALID_POINTER_ID && popupPointerId == MotionEvent.INVALID_POINTER_ID) {
+                    val sIdx = event.findPointerIndex(swipePointerId)
+                    if (sIdx >= 0) {
+                        val x = event.getX(sIdx)
+                        val y = event.getY(sIdx)
+                        val dx = x - swipeLastX
+                        val dy = y - swipeLastY
+                        val steps = (sqrt(dx * dx + dy * dy) / (8f * density)).toInt().coerceAtLeast(1)
+                        for (step in 1..steps) {
+                            val progress = step.toFloat() / steps
+                            if (appendSwipePoint(swipeLastX + dx * progress, swipeLastY + dy * progress)) {
+                                cancelPendingLongPress(swipePointerId)
+                            }
+                        }
+                        swipeLastX = x
+                        swipeLastY = y
+                    }
+                }
+
+                if (backspaceGesturePointerId != MotionEvent.INVALID_POINTER_ID && !backspaceGestureTriggered) {
+                    val bIdx = event.findPointerIndex(backspaceGesturePointerId)
+                    if (bIdx >= 0) {
+                        val dx = event.getX(bIdx) - backspaceDownX
+                        val dy = event.getY(bIdx) - backspaceDownY
+                        if (dx < -24f * density && abs(dx) > abs(dy) * 1.3f) {
+                            stopKeyRepeat()
+                            cancelPendingLongPress(backspaceGesturePointerId)
+                            listener?.onDeleteWord()
+                            backspaceGestureTriggered = true
+                            activePointers.remove(backspaceGesturePointerId)
+                            invalidate()
+                        }
+                    }
+                }
+
                 if (spaceGlidePointerId != MotionEvent.INVALID_POINTER_ID) {
                     val sIdx = event.findPointerIndex(spaceGlidePointerId)
                     if (sIdx >= 0) {
@@ -1986,7 +2204,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 var changed = false
                 for (i in 0 until event.pointerCount) {
                     val pointerId = event.getPointerId(i)
-                    if (pointerId == spaceGlidePointerId || pointerId == popupPointerId) continue
+                    if (pointerId == spaceGlidePointerId || pointerId == popupPointerId || pointerId == swipePointerId) continue
                     val current = activePointers.get(pointerId) ?: continue
                     if (!current.bounds.contains(event.getX(i), event.getY(i))) {
                         if (repeatPointerId == pointerId) stopKeyRepeat()
@@ -2033,16 +2251,35 @@ class KeyboardLayoutView @JvmOverloads constructor(
                             listener?.onEnterAction(forceNewline = false)
                         }
                     } else if (chosen != null) {
-                        if (tlBarActive) {
-                            if (tlInputText.isNotEmpty()) tlInputText = tlInputText.dropLast(1) + chosen
-                            tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
-                        } else {
-                            listener?.onCommitReplace(1, chosen)
-                        }
+                        listener?.onCommitReplace(1, chosen)
                     }
                     clearPopup()
+                    clearSwipeState()
                     activePointers.remove(pointerId)
                     longPressTriggeredPointers.remove(pointerId)
+                    invalidate()
+                    return true
+                }
+
+                if (pointerId == swipePointerId) {
+                    if (swipeActive && swipeText.isNotEmpty()) listener?.onText(swipeText.toString() + " ")
+                    cancelPendingLongPress(pointerId)
+                    shiftPointers.remove(pointerId)
+                    clearSwipeState()
+                    previewKey = null
+                    activePointers.remove(pointerId)
+                    longPressTriggeredPointers.remove(pointerId)
+                    invalidate()
+                    return true
+                }
+
+                if (pointerId == backspaceGesturePointerId) {
+                    if (repeatPointerId == pointerId) stopKeyRepeat()
+                    cancelPendingLongPress(pointerId)
+                    activePointers.remove(pointerId)
+                    longPressTriggeredPointers.remove(pointerId)
+                    backspaceGesturePointerId = MotionEvent.INVALID_POINTER_ID
+                    backspaceGestureTriggered = false
                     invalidate()
                     return true
                 }
@@ -2055,13 +2292,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
                 if (pointerId == spaceGlidePointerId) {
                     if (!spaceGlideActive) {
-                        if (tlBarActive && !tlFromField) {
-                            tlInputText += " "
-                            tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
-                        } else {
-                            romajiBuffer.clear()
-                            listener?.onText(" ")
-                        }
+                        romajiBuffer.clear()
+                        listener?.onText(" ")
                     }
                     spaceGlidePointerId = MotionEvent.INVALID_POINTER_ID
                     spaceGlideActive = false
@@ -2083,6 +2315,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 stopKeyRepeat()
                 cancelAllLongPresses()
                 clearPopup()
+                if (swipeActive && swipeText.isNotEmpty()) listener?.onText(swipeText.toString())
+                clearSwipeState()
+                backspaceGesturePointerId = MotionEvent.INVALID_POINTER_ID
+                backspaceGestureTriggered = false
                 previewKey = null
                 spaceGlidePointerId = MotionEvent.INVALID_POINTER_ID
                 spaceGlideActive = false
@@ -2152,25 +2388,16 @@ class KeyboardLayoutView @JvmOverloads constructor(
         tlBarActive = true
         tlSelectingLang = false
         mode = KeyboardMode.ALPHA
-        val existing = listener?.getActiveFieldText()?.trim().orEmpty()
-        if (existing.isNotEmpty()) {
-            tlFromField = true
-            tlInputText = existing
-            tlOutputText = TranslateData.translate(existing, TranslateData.Lang.AUTO, tlTargetLang)
-        } else {
-            tlFromField = false
-            tlInputText = ""
-            tlOutputText = ""
-        }
+        translationStatusText = ""
+        translationLoading = false
     }
 
     private fun handleTranslateBarTap(x: Float, y: Float): Boolean {
         if (tlCloseRect.contains(x, y)) {
+            translationLoading = false
             tlBarActive = false
             tlSelectingLang = false
-            tlFromField = false
-            tlInputText = ""
-            tlOutputText = ""
+            translationStatusText = ""
             invalidate()
             return true
         }
@@ -2179,17 +2406,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
             invalidate()
             return true
         }
-        if (tlInsertBtnRect.contains(x, y) && tlOutputText.isNotEmpty()) {
-            if (tlFromField) {
-                listener?.replaceActiveFieldText(tlOutputText)
-                tlBarActive = false
-            } else {
-                listener?.onText(tlOutputText)
-            }
-            tlFromField = false
-            tlInputText = ""
-            tlOutputText = ""
-            invalidate()
+        if (tlActionBtnRect.contains(x, y) && !translationLoading) {
+            listener?.onTranslateCurrentText(tlTargetLang)
             return true
         }
         return true
@@ -2200,7 +2418,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
             if (i < tlLangList.size && tlLangGridRects[i].contains(x, y)) {
                 tlTargetLang = tlLangList[i]
                 tlSelectingLang = false
-                tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
+                translationStatusText = ""
+                translationLoading = false
                 invalidate()
                 return true
             }
@@ -2334,7 +2553,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 "translate" -> {
                     if (tlBarActive) {
                         tlBarActive = false
-                        tlFromField = false
+                        translationStatusText = ""
+                        translationLoading = false
                     } else {
                         openTranslateBarFromField()
                     }
@@ -2497,10 +2717,19 @@ class KeyboardLayoutView @JvmOverloads constructor(
         }
         if (clipboardClearRect.contains(x, y)) {
             clipboardHistory.clear()
+            clipboardPinned.clear()
+            clipboardPrefs().edit().remove(CLIPBOARD_PINNED_KEY).apply()
             invalidate()
             return true
         }
         for (i in clipboardHistory.indices) {
+            if (i < clipboardPinRects.size && clipboardPinRects[i].contains(x, y)) {
+                val value = clipboardHistory[i]
+                if (!clipboardPinned.add(value)) clipboardPinned.remove(value)
+                clipboardPrefs().edit().putStringSet(CLIPBOARD_PINNED_KEY, clipboardPinned.toSet()).apply()
+                invalidate()
+                return true
+            }
             if (i < clipboardItemRects.size && clipboardItemRects[i].contains(x, y)) {
                 listener?.onText(clipboardHistory[i])
                 return true
@@ -2508,6 +2737,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
         }
         return true
     }
+
+    private fun clipboardPrefs() = context.getSharedPreferences(CLIPBOARD_PREFS, Context.MODE_PRIVATE)
 
     private fun handleEditDown(x: Float, y: Float): Boolean {
         if (editBackRect.contains(x, y)) {
@@ -2685,6 +2916,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
         stopKeyRepeat()
         cancelAllLongPresses()
         clearPopup()
+        clearSwipeState()
+        backspaceGesturePointerId = MotionEvent.INVALID_POINTER_ID
+        backspaceGestureTriggered = false
         previewKey = null
         recycleVelocityTracker()
         soundFeedback.release()
@@ -2743,6 +2977,38 @@ class KeyboardLayoutView @JvmOverloads constructor(
         lastShiftTapTimeMs = now
     }
 
+    private fun clearSwipeState() {
+        swipePointerId = MotionEvent.INVALID_POINTER_ID
+        swipeLastOutput = ""
+        swipeText = StringBuilder()
+        swipeActive = false
+    }
+
+    private fun isLatinSwipeKey(char: Char): Boolean = char in 'a'..'z' || char.code in 0x00C0..0x024F
+
+    private fun appendSwipePoint(x: Float, y: Float): Boolean {
+        val key = findKeyWithinBounds(x, y) ?: return false
+        val letter = key.output?.singleOrNull()
+        if (key.action != KeyAction.TEXT || letter == null || !isLatinSwipeKey(letter)) return false
+        if (letter.lowercase() == swipeLastOutput.lowercase()) return false
+        if (!swipeActive) {
+            listener?.onDelete()
+            swipeActive = true
+        }
+        swipeText.append(letter.lowercase())
+        swipeLastOutput = letter.toString()
+        previewKey = key
+        invalidate()
+        return true
+    }
+
+    private fun findKeyWithinBounds(x: Float, y: Float): KeySpec? {
+        for (row in currentRows()) {
+            for (key in row) if (key.bounds.contains(x, y)) return key
+        }
+        return null
+    }
+
     private fun handleKeyPress(key: KeySpec) {
         when (key.action) {
             KeyAction.SHIFT -> toggleShiftOrCapsLock()
@@ -2755,29 +3021,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 invalidate()
             }
             KeyAction.BACKSPACE -> {
-                if (tlBarActive) {
-                    if (tlInputText.isNotEmpty()) tlInputText = tlInputText.dropLast(1)
-                    tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
-                } else {
-                    listener?.onDelete()
-                }
+                listener?.onDelete()
             }
             KeyAction.ENTER -> {
-                if (tlBarActive && tlOutputText.isNotEmpty()) {
-                    listener?.onText(tlOutputText)
-                    tlInputText = ""
-                    tlOutputText = ""
-                } else {
-                    listener?.onEnterAction(forceNewline = isEffectiveShiftActive())
-                }
+                listener?.onEnterAction(forceNewline = isEffectiveShiftActive())
             }
             KeyAction.SPACE -> {
-                if (tlBarActive) {
-                    tlInputText += " "
-                    tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
-                } else {
-                    listener?.onText(" ")
-                }
+                listener?.onText(" ")
             }
             KeyAction.KEY_EVENT -> {
                 val meta = (if (ctrlActive) KeyEvent.META_CTRL_ON else 0) or
@@ -2817,16 +3067,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     }
                 }
                 val out = if (isEffectiveShiftActive() && mode == KeyboardMode.ALPHA && raw.length == 1) {
-                    raw.uppercase()
+                    raw.uppercase(Locale.forLanguageTag(currentLang.code))
                 } else {
                     raw
                 }
-                if (tlBarActive && !tlFromField) {
-                    tlInputText += out
-                    tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
-                } else if (currentLang == LanguageLayouts.KeyboardLang.JA && mode == KeyboardMode.ALPHA && out.length == 1 && out[0] in 'a'..'z') {
+                if (currentLang == LanguageLayouts.KeyboardLang.JA && mode == KeyboardMode.ALPHA && out.length == 1 && out[0].lowercaseChar() in 'a'..'z') {
                     listener?.onText(out)
-                    romajiBuffer.append(out)
+                    romajiBuffer.append(out.lowercase())
                     val match = LanguageLayouts.matchRomajiSuffix(romajiBuffer.toString())
                     if (match != null) {
                         listener?.onCommitReplace(match.first, match.second)
@@ -2931,6 +3178,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
         private const val REPEAT_INTERVAL_MS = 38L
         private const val LONG_PRESS_DELAY_MS = 230L
         private const val DOUBLE_TAP_CAPS_MS = 350L
+        private const val CLIPBOARD_PREFS = "keyboard_clipboard"
+        private const val CLIPBOARD_PINNED_KEY = "pinned_items"
         const val MIN_HEIGHT_SCALE = 0.65f
         const val MAX_HEIGHT_SCALE = 1.40f
         const val MIN_WIDTH_SCALE = 0.70f

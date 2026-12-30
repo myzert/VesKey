@@ -16,7 +16,7 @@
     <string name="cat_wallpaper_title">Wallpaper &amp; Image</string>
     <string name="cat_wallpaper_summary">Custom photo, dim overlay, crop-to-fill scaling</string>
     <string name="cat_typing_title">Typing &amp; Languages</string>
-    <string name="cat_typing_summary">English, Indonesia, Japanese Romaji, Arabic, Russian, gestures</string>
+    <string name="cat_typing_summary">English, Indonesia, Japanese, Arabic, Russian, Latin layouts, swipe typing</string>
     <string name="cat_accessibility_title">Accessibility &amp; Hidden Keys</string>
     <string name="cat_accessibility_summary">CTRL, ALT, ESC, TAB, and F1–F12 function keys menu</string>
 
@@ -76,8 +76,21 @@
 
     <!-- Typing & Languages -->
     <string name="pref_default_lang_title">Default Keyboard Layout Language</string>
+    <string name="pref_keyboard_order_title">Letter key order</string>
+    <string name="keyboard_order_language">Auto</string>
+    <string name="keyboard_order_qwerty">QWERTY</string>
+    <string name="keyboard_order_abc">ABC</string>
+    <string name="keyboard_order_zyx">ZYX</string>
     <string name="lang_en">English</string>
     <string name="lang_id">Indonesia</string>
+    <string name="lang_es">Español (QWERTY)</string>
+    <string name="lang_fr">Français (AZERTY)</string>
+    <string name="lang_de">Deutsch (QWERTZ)</string>
+    <string name="lang_pt">Português</string>
+    <string name="lang_it">Italiano</string>
+    <string name="lang_tr">Türkçe</string>
+    <string name="lang_nl">Nederlands</string>
+    <string name="lang_pl">Polski</string>
     <string name="lang_ja">日本語 (Romaji → Hiragana)</string>
     <string name="lang_ar">العربية</string>
     <string name="lang_ru">Русский</string>
@@ -85,6 +98,14 @@
     <string name="pref_space_glide_summary">Slide left/right on Spacebar to move the cursor.</string>
     <string name="pref_key_preview_title">Key press popup</string>
     <string name="pref_key_preview_summary">Show floating preview &amp; long-press unique symbols.</string>
+    <string name="pref_auto_correct_title">Automatic word correction</string>
+    <string name="pref_auto_correct_summary">Uses the Android spell checker dictionary you enable and download below.</string>
+    <string name="pref_autocomplete_title">Word suggestions</string>
+    <string name="pref_autocomplete_summary">Show downloaded spell checker suggestions above the keys; tap one to replace the word.</string>
+    <string name="pref_spell_checker_settings">Open Android spell checker settings</string>
+    <string name="pref_spell_checker_settings_summary">No dictionary is bundled. Enable a spell checker and download its language dictionary in Android settings.</string>
+    <string name="pref_swipe_typing_title">Swipe typing</string>
+    <string name="pref_swipe_typing_summary">Slide across letters to type a word; swipe left from Delete to remove a word.</string>
 
     <!-- Accessibility & Hidden Keys (CTRL / ALT / F1-F12) -->
     <string name="pref_fn_row_title">Show CTRL / ALT / ESC / TAB bar</string>

@@ -812,6 +812,26 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:text="@string/pref_keyboard_order_title"
+                    android:textColor="@color/m3_on_surface"
+                    android:textSize="15sp"
+                    android:paddingBottom="6dp" />
+
+                <RadioGroup
+                    android:id="@+id/rg_keyboard_order"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingBottom="14dp">
+                    <RadioButton android:id="@+id/rb_order_language" android:tag="language" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/keyboard_order_language" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_order_qwerty" android:tag="qwerty" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/keyboard_order_qwerty" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_order_abc" android:tag="abc" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/keyboard_order_abc" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_order_zyx" android:tag="zyx" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/keyboard_order_zyx" android:textColor="@color/m3_on_surface" />
+                </RadioGroup>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:text="@string/pref_default_lang_title"
                     android:textColor="@color/m3_on_surface"
                     android:textSize="15sp"
@@ -822,12 +842,59 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:paddingBottom="14dp">
-                    <RadioButton android:id="@+id/rb_lang_en" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_en" android:textColor="@color/m3_on_surface" />
-                    <RadioButton android:id="@+id/rb_lang_id" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_id" android:textColor="@color/m3_on_surface" />
-                    <RadioButton android:id="@+id/rb_lang_ja" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_ja" android:textColor="@color/m3_on_surface" />
-                    <RadioButton android:id="@+id/rb_lang_ar" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_ar" android:textColor="@color/m3_on_surface" />
-                    <RadioButton android:id="@+id/rb_lang_ru" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_ru" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_en" android:tag="en" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_en" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_id" android:tag="id" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_id" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_es" android:tag="es" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_es" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_fr" android:tag="fr" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_fr" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_de" android:tag="de" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_de" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_pt" android:tag="pt" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_pt" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_it" android:tag="it" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_it" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_tr" android:tag="tr" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_tr" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_nl" android:tag="nl" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_nl" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_pl" android:tag="pl" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_pl" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_ja" android:tag="ja" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_ja" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_ar" android:tag="ar" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_ar" android:textColor="@color/m3_on_surface" />
+                    <RadioButton android:id="@+id/rb_lang_ru" android:tag="ru" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/lang_ru" android:textColor="@color/m3_on_surface" />
                 </RadioGroup>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingVertical="8dp">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="16dp">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/pref_auto_correct_title" android:textColor="@color/m3_on_surface" android:textSize="16sp" />
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="2dp" android:text="@string/pref_auto_correct_summary" android:textColor="@color/m3_on_surface_variant" android:textSize="13.5sp" />
+                    </LinearLayout>
+                    <Switch android:id="@+id/switch_auto_correct" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingVertical="8dp">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="16dp">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/pref_autocomplete_title" android:textColor="@color/m3_on_surface" android:textSize="16sp" />
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="2dp" android:text="@string/pref_autocomplete_summary" android:textColor="@color/m3_on_surface_variant" android:textSize="13.5sp" />
+                    </LinearLayout>
+                    <Switch android:id="@+id/switch_autocomplete" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btn_spell_checker_settings"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pref_spell_checker_settings"
+                    android:textAllCaps="false" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="8dp"
+                    android:text="@string/pref_spell_checker_settings_summary"
+                    android:textColor="@color/m3_on_surface_variant"
+                    android:textSize="13.5sp" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingVertical="8dp">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="16dp">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/pref_swipe_typing_title" android:textColor="@color/m3_on_surface" android:textSize="16sp" />
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="2dp" android:text="@string/pref_swipe_typing_summary" android:textColor="@color/m3_on_surface_variant" android:textSize="13.5sp" />
+                    </LinearLayout>
+                    <Switch android:id="@+id/switch_swipe_typing" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
+
 
                 <LinearLayout
                     android:layout_width="match_parent"

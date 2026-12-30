@@ -3,6 +3,8 @@ package com.keyboard.app
 import android.content.Context
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 
@@ -15,9 +17,37 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
     private lateinit var hardwareMonitor: HardwareKeyboardMonitor
     private var keyboardView: KeyboardLayoutView? = null
     private var currentImeOptions: Int = 0
+    private var currentInputType: Int = 0
+    private var suggestionRequestId = 0
+    private var inputSessionId = 0
+    private lateinit var googleTranslate: GoogleTranslate
+    private lateinit var autoCorrector: AutoCorrector
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val preferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        when (key) {
+            KEY_KEYBOARD_ORDER -> {
+                val order = LanguageLayouts.KeyboardOrder.values().firstOrNull {
+                    it.code == prefs.getString(KEY_KEYBOARD_ORDER, "qwerty")
+                } ?: LanguageLayouts.KeyboardOrder.QWERTY
+                keyboardView?.setKeyboardOrder(order)
+            }
+            KEY_KEYBOARD_LANG -> {
+                val lang = LanguageLayouts.KeyboardLang.values().firstOrNull {
+                    it.code == prefs.getString(KEY_KEYBOARD_LANG, LanguageLayouts.KeyboardLang.EN.code)
+                } ?: LanguageLayouts.KeyboardLang.EN
+                keyboardView?.setKeyboardLanguage(lang)
+            }
+            KEY_AUTOCOMPLETE -> keyboardView?.autocompleteEnabled = prefs.getBoolean(KEY_AUTOCOMPLETE, true)
+            KEY_SWIPE_TYPING -> keyboardView?.swipeTypingEnabled = prefs.getBoolean(KEY_SWIPE_TYPING, true)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
+        googleTranslate = GoogleTranslate()
+        autoCorrector = AutoCorrector(this)
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(preferenceListener)
         hardwareMonitor = HardwareKeyboardMonitor(this) { isConnected ->
             if (isAutoHideEnabled() && isConnected) {
                 requestHideSelf(0)
@@ -28,6 +58,10 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
 
     override fun onDestroy() {
         hardwareMonitor.stop()
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .unregisterOnSharedPreferenceChangeListener(preferenceListener)
+        googleTranslate.close()
+        autoCorrector.close()
         keyboardView?.listener = null
         keyboardView = null
         super.onDestroy()
@@ -48,7 +82,11 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         view.exitResizeMode()
         applySavedPreferences(view)
         currentImeOptions = info?.imeOptions ?: 0
-        view.setEditorInfo(info?.inputType ?: 0, currentImeOptions)
+        currentInputType = info?.inputType ?: 0
+        inputSessionId += 1
+        suggestionRequestId += 1
+        view.setEditorInfo(currentInputType, currentImeOptions)
+        view.setWordSuggestions("", emptyList())
         // Commit any Speech-to-Text result returned by VoiceInputActivity
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val pendingVoice = prefs.getString(KEY_PENDING_VOICE_TEXT, null)
@@ -67,6 +105,12 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         view.hapticEnabled = prefs.getBoolean(KEY_HAPTIC, false)
         view.keyPreviewEnabled = prefs.getBoolean(KEY_KEY_PREVIEW, true)
         view.spaceGlideEnabled = prefs.getBoolean(KEY_SPACE_GLIDE, true)
+        view.autocompleteEnabled = prefs.getBoolean(KEY_AUTOCOMPLETE, true)
+        view.swipeTypingEnabled = prefs.getBoolean(KEY_SWIPE_TYPING, true)
+        view.setKeyboardOrder(
+            LanguageLayouts.KeyboardOrder.values().firstOrNull { it.code == prefs.getString(KEY_KEYBOARD_ORDER, "qwerty") }
+                ?: LanguageLayouts.KeyboardOrder.QWERTY
+        )
         view.fontScale = (prefs.getInt(KEY_FONT_PERCENT, 100) / 100f).coerceIn(0.8f, 1.35f)
         view.wallpaperDim = prefs.getInt(KEY_WALLPAPER_DIM, 35)
         view.wallpaperCrop = prefs.getBoolean(KEY_WALLPAPER_CROP, true)
@@ -108,7 +152,125 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
 
     override fun onText(text: String) {
         val ic = currentInputConnection ?: return
+        suggestionRequestId += 1
+        val before = ic.getTextBeforeCursor(160, 0)?.toString().orEmpty()
+        val nextSentence = text == " " && before.trimEnd().lastOrNull()?.let { it in setOf('.', '!', '?') } == true
         ic.commitText(text, 1)
+        if (nextSentence) keyboardView?.setAutoCapitalizeNext()
+        if (!supportsWordTools()) {
+            keyboardView?.setWordSuggestions("", emptyList())
+            return
+        }
+
+        val current = ic.getTextBeforeCursor(160, 0)?.toString().orEmpty()
+        val delimiter = text.lastOrNull()?.takeIf { it.isWhitespace() || it in ".,!?;:" }
+        val completedMatch = if (delimiter != null && delimiter != '\n' && delimiter != '\t') {
+            Regex("([\\p{L}]{2,})[ \\t.,!?;:]$").find(current)
+        } else null
+        if (completedMatch != null) {
+            val word = completedMatch.groupValues[1]
+            val suffix = current.substring(completedMatch.range.first + word.length)
+            val sessionId = inputSessionId
+            keyboardView?.setWordSuggestions("", emptyList())
+            val autoCorrect = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_AUTO_CORRECT, true)
+            if (autoCorrect) autoCorrector.suggest(word, getTypingLanguageCode()) { suggestion ->
+                if (suggestion.isNullOrBlank() || suggestion.equals(word, ignoreCase = true)) return@suggest
+                if (sessionId != inputSessionId || !getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_AUTO_CORRECT, true)) return@suggest
+                val active = currentInputConnection ?: return@suggest
+                val latest = active.getTextBeforeCursor(160, 0)?.toString().orEmpty()
+                if (latest.endsWith(word + suffix)) {
+                    active.deleteSurroundingText(word.length + suffix.length, 0)
+                    active.commitText(suggestion + suffix, 1)
+                }
+            }
+            return
+        }
+
+        val word = Regex("([\\p{L}]{1,})$").find(current)?.groupValues?.get(1)
+        if (word.isNullOrEmpty()) {
+            keyboardView?.setWordSuggestions("", emptyList())
+            return
+        }
+        val request = suggestionRequestId
+        autoCorrector.suggestions(word, getTypingLanguageCode()) { options ->
+            if (request == suggestionRequestId && currentInputConnection?.getTextBeforeCursor(160, 0)?.toString()?.endsWith(word) == true) {
+                keyboardView?.setWordSuggestions(word, options)
+            }
+        }
+    }
+
+    private fun supportsWordTools(): Boolean {
+        val cls = currentInputType and android.text.InputType.TYPE_MASK_CLASS
+        val variation = currentInputType and android.text.InputType.TYPE_MASK_VARIATION
+        return cls == android.text.InputType.TYPE_CLASS_TEXT && variation !in setOf(
+            android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT,
+            android.text.InputType.TYPE_TEXT_VARIATION_URI,
+            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        )
+    }
+
+    private fun getTypingLanguageCode(): String = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(KEY_KEYBOARD_LANG, LanguageLayouts.KeyboardLang.EN.code)
+        ?: LanguageLayouts.KeyboardLang.EN.code
+
+    override fun onReplaceWord(word: String, replacement: String) {
+        suggestionRequestId += 1
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(160, 0)?.toString().orEmpty()
+        if (!before.endsWith(word)) return
+        ic.deleteSurroundingText(word.length, 0)
+        ic.commitText(replacement, 1)
+        keyboardView?.setWordSuggestions("", emptyList())
+    }
+
+    override fun onTranslateCurrentText(target: TranslateData.Lang) {
+        val connection = currentInputConnection ?: return
+        val selectedText = connection.getSelectedText(0)?.toString()?.takeIf { it.isNotBlank() }
+        val before = if (selectedText == null) connection.getTextBeforeCursor(1000, 0)?.toString().orEmpty() else ""
+        val after = if (selectedText == null) connection.getTextAfterCursor(1000, 0)?.toString().orEmpty() else ""
+        val sourceText = selectedText ?: before + after
+        if (sourceText.isBlank()) {
+            keyboardView?.setTranslationStatus("No text to translate")
+            return
+        }
+
+        val selected = selectedText != null
+        val sessionId = inputSessionId
+        keyboardView?.setTranslationStatus("Translating…", loading = true)
+        googleTranslate.translate(sourceText, target) { translated ->
+            mainHandler.post {
+                if (translated.isNullOrBlank()) {
+                    keyboardView?.setTranslationStatus("Translation failed; original text kept")
+                    return@post
+                }
+                if (sessionId != inputSessionId || currentInputConnection !== connection) {
+                    keyboardView?.setTranslationStatus("Input changed; translate again")
+                    return@post
+                }
+
+                if (selected) {
+                    if (connection.getSelectedText(0)?.toString() != sourceText) {
+                        keyboardView?.setTranslationStatus("Selection changed; translate again")
+                        return@post
+                    }
+                    connection.commitText(translated, 1)
+                } else {
+                    val latestBefore = connection.getTextBeforeCursor(before.length, 0)?.toString().orEmpty()
+                    val latestAfter = connection.getTextAfterCursor(after.length, 0)?.toString().orEmpty()
+                    if (latestBefore != before || latestAfter != after) {
+                        keyboardView?.setTranslationStatus("Input changed; translate again")
+                        return@post
+                    }
+                    connection.deleteSurroundingText(before.length, after.length)
+                    connection.commitText(translated, 1)
+                }
+                keyboardView?.setTranslationStatus("Translated")
+                refreshWordSuggestions()
+            }
+        }
     }
 
     override fun onDelete() {
@@ -118,6 +280,36 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
             ic.commitText("", 1)
         } else {
             ic.deleteSurroundingText(1, 0)
+        }
+        refreshWordSuggestions()
+    }
+
+    override fun onDeleteWord() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(500, 0)?.toString().orEmpty()
+        if (before.isEmpty()) return
+        val trailingWhitespace = before.takeLastWhile { it.isWhitespace() }
+        val textWithoutWhitespace = before.dropLast(trailingWhitespace.length)
+        val lastWord = textWithoutWhitespace.takeLastWhile { !it.isWhitespace() }
+        val deleteCount = trailingWhitespace.length + lastWord.length
+        if (deleteCount > 0) ic.deleteSurroundingText(deleteCount, 0)
+        refreshWordSuggestions()
+    }
+
+    private fun refreshWordSuggestions() {
+        suggestionRequestId += 1
+        if (!supportsWordTools()) return
+        val word = currentInputConnection?.getTextBeforeCursor(160, 0)?.toString()
+            ?.let { Regex("([\\p{L}]{1,})$").find(it)?.groupValues?.get(1) }
+        if (word.isNullOrEmpty()) {
+            keyboardView?.setWordSuggestions("", emptyList())
+            return
+        }
+        val request = suggestionRequestId
+        autoCorrector.suggestions(word, getTypingLanguageCode()) { options ->
+            if (request == suggestionRequestId && currentInputConnection?.getTextBeforeCursor(160, 0)?.toString()?.endsWith(word) == true) {
+                keyboardView?.setWordSuggestions(word, options)
+            }
         }
     }
 
@@ -129,6 +321,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         val ic = currentInputConnection ?: return
         if (forceNewline) {
             onKeyEvent(KeyEvent.KEYCODE_ENTER)
+            keyboardView?.setAutoCapitalizeNext()
             return
         }
         val noEnterAction = (currentImeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
@@ -140,6 +333,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         } else {
             onKeyEvent(KeyEvent.KEYCODE_ENTER)
         }
+        keyboardView?.setAutoCapitalizeNext()
     }
 
     override fun onKeyEventWithMeta(keyCode: Int, metaState: Int) {
@@ -176,27 +370,6 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
             .apply()
     }
 
-    override fun getActiveFieldText(): String {
-        val ic = currentInputConnection ?: return ""
-        val selected = ic.getSelectedText(0)?.toString()
-        if (!selected.isNullOrBlank()) return selected
-        return ic.getTextBeforeCursor(500, 0)?.toString().orEmpty()
-    }
-
-    override fun replaceActiveFieldText(newText: String) {
-        val ic = currentInputConnection ?: return
-        val selected = ic.getSelectedText(0)
-        if (!selected.isNullOrEmpty()) {
-            ic.commitText(newText, 1)
-        } else {
-            val before = ic.getTextBeforeCursor(500, 0)
-            if (!before.isNullOrEmpty()) {
-                ic.deleteSurroundingText(before.length, 0)
-            }
-            ic.commitText(newText, 1)
-        }
-    }
-
     override fun onStartVoiceInput(lang: LanguageLayouts.KeyboardLang) {
         val intent = android.content.Intent(this, VoiceInputActivity::class.java).apply {
             addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -213,6 +386,12 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
     override fun onSettingStringChanged(key: String, value: String) {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString(key, value).apply()
+        if (key == KEY_KEYBOARD_ORDER) {
+            keyboardView?.setKeyboardOrder(
+                LanguageLayouts.KeyboardOrder.values().firstOrNull { it.code == value }
+                    ?: LanguageLayouts.KeyboardOrder.QWERTY
+            )
+        }
     }
 
     override fun onSettingToggled(key: String, value: Boolean) {
@@ -280,6 +459,10 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         const val KEY_WALLPAPER_CROP = "wallpaper_crop_mode"
         const val KEY_ONE_HANDED = "one_handed_mode"
         const val KEY_KEYBOARD_LANG = "keyboard_language_code"
+        const val KEY_KEYBOARD_ORDER = "keyboard_order"
+        const val KEY_AUTO_CORRECT = "auto_correct_enabled"
+        const val KEY_AUTOCOMPLETE = "autocomplete_enabled"
+        const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
         const val KEY_PENDING_VOICE_TEXT = "pending_voice_text"
         const val KEY_TOP_BAR_DP = "top_bar_height_dp"
         const val KEY_SOUND_ENABLED = "key_sound_enabled"

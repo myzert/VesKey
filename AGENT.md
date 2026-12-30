@@ -6,7 +6,7 @@ Bangun aplikasi **Input Method Editor (IME) / virtual keyboard** minimalis untuk
 ---
 
 ## 2. Core Principles & Design Philosophy
-- **Zero Bloat & Ultra-Lightweight:** Tidak ada emoji picker raksasa, GIF, stiker, *auto-correct* berbasis AI/cloud, telemetri, atau izin internet (`android.permission.INTERNET` dilarang).
+- **Zero Bloat & Ultra-Lightweight:** Tidak ada GIF, stiker, atau telemetri. Sediakan auto-capitalization, auto-correct yang dapat dimatikan, saran kata manual, swipe typing, dan gesture delete dengan spell checker Android. Terjemahan Google memakai permintaan HTTPS ringan tanpa model lokal atau API key; izin internet hanya untuk fitur terjemahan.
 - **Tablet-First Ergonomics:** Proporsi tombol menyesuaikan layar lebar (landscape & portrait) tanpa meregangkan tombol secara tidak wajar.
 - **Minimalist Aesthetic:** Tampilan flat, kontras jelas, mendukung *Dark Mode* & *Light Mode* mengikuti sistem, dan opsi tanpa animasi berat agar responsif di perangkat spesifikasi rendah.
 - **Clean Architecture:** Pisahkan logika input, deteksi perangkat keras, dan rendering UI agar mudah dirawat.
@@ -43,7 +43,7 @@ Ini adalah fitur wajib (prioritas tertinggi). Aplikasi harus berperilaku sebagai
                         ## 5. Technical Guidelines (Android IME Standard)
                         - Extend `InputMethodService` sebagai service utama (Kotlin / Java).
                         - Daftarkan `<service>` di `AndroidManifest.xml` dengan `android.permission.BIND_INPUT_METHOD` dan file metadata `res/xml/method.xml`.
-                        - **Dilarang** meminta izin yang tidak relevan (`INTERNET`, `READ_CONTACTS`, `RECORD_AUDIO`, `READ_EXTERNAL_STORAGE`, dll.).
+                        - Minta izin internet hanya untuk fitur terjemahan Google; tetap dilarang meminta izin lain yang tidak relevan (`READ_CONTACTS`, `RECORD_AUDIO`, `READ_EXTERNAL_STORAGE`, dll.).
                         - Implementasikan metode kunci berikut:
                           - `onEvaluateInputViewShown(): Boolean` — Cek status hardware keyboard di sini.
                             - `onEvaluateFullscreenMode(): Boolean` — Selalu kembalikan `false` untuk tablet.
@@ -74,7 +74,7 @@ Ini adalah fitur wajib (prioritas tertinggi). Aplikasi harus berperilaku sebagai
 
     ### Checklist Audit & Verifikasi:
     1. **Keamanan & Zero-Bloat (`AndroidManifest.xml` & `build.gradle`)**
-       - Pastikan **tidak ada** izin `INTERNET`, `READ_CONTACTS`, `RECORD_AUDIO`, `READ_EXTERNAL_STORAGE`, atau izin lain yang tidak perlu.
+       - Pastikan izin internet hanya dipakai untuk fitur terjemahan Google; jangan tambahkan `READ_CONTACTS`, `RECORD_AUDIO`, `READ_EXTERNAL_STORAGE`, atau izin lain yang tidak perlu.
           - Pastikan `<service>` IME memiliki `android:permission="android.permission.BIND_INPUT_METHOD"` dan mengarah ke `res/xml/method.xml` yang valid.
              - Pastikan tidak ada dependensi/library berat yang tidak relevan.
 

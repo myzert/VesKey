@@ -1,6 +1,7 @@
 package com.keyboard.app
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -339,29 +340,67 @@ class SettingsActivity : Activity() {
 
         // Page 5: Typing & Languages
         val langGroup = findViewById<RadioGroup>(R.id.rg_language)
+        val orderGroup = findViewById<RadioGroup>(R.id.rg_keyboard_order)
         val spaceGlideSwitch = findViewById<Switch>(R.id.switch_space_glide)
         val keyPreviewSwitch = findViewById<Switch>(R.id.switch_key_preview)
+        val autoCorrectSwitch = findViewById<Switch>(R.id.switch_auto_correct)
+        val autocompleteSwitch = findViewById<Switch>(R.id.switch_autocomplete)
+        val swipeTypingSwitch = findViewById<Switch>(R.id.switch_swipe_typing)
+        findViewById<Button>(R.id.btn_spell_checker_settings).setOnClickListener {
+            try {
+                startActivity(Intent("android.settings.TEXT_SERVICES_SETTINGS"))
+            } catch (_: ActivityNotFoundException) {
+                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            }
+        }
 
         val savedLang = prefs.getString(MinimalKeyboardService.KEY_KEYBOARD_LANG, LanguageLayouts.KeyboardLang.EN.code)
-        langGroup.check(
-            when (savedLang) {
-                LanguageLayouts.KeyboardLang.ID.code -> R.id.rb_lang_id
-                LanguageLayouts.KeyboardLang.JA.code -> R.id.rb_lang_ja
-                LanguageLayouts.KeyboardLang.AR.code -> R.id.rb_lang_ar
-                LanguageLayouts.KeyboardLang.RU.code -> R.id.rb_lang_ru
-                else -> R.id.rb_lang_en
-            }
-        )
+        for (i in 0 until langGroup.childCount) {
+            val button = langGroup.getChildAt(i) as? android.widget.RadioButton ?: continue
+            if (button.tag?.toString() == savedLang) langGroup.check(button.id)
+        }
         langGroup.setOnCheckedChangeListener { _, checkedId ->
-            val lang = when (checkedId) {
-                R.id.rb_lang_id -> LanguageLayouts.KeyboardLang.ID
-                R.id.rb_lang_ja -> LanguageLayouts.KeyboardLang.JA
-                R.id.rb_lang_ar -> LanguageLayouts.KeyboardLang.AR
-                R.id.rb_lang_ru -> LanguageLayouts.KeyboardLang.RU
-                else -> LanguageLayouts.KeyboardLang.EN
-            }
+            val selectedCode = findViewById<android.widget.RadioButton>(checkedId)?.tag?.toString()
+            val lang = LanguageLayouts.KeyboardLang.values().firstOrNull { it.code == selectedCode }
+                ?: LanguageLayouts.KeyboardLang.EN
             prefs.edit().putString(MinimalKeyboardService.KEY_KEYBOARD_LANG, lang.code).apply()
             previewView.setKeyboardLanguage(lang)
+        }
+
+        val savedOrder = prefs.getString(MinimalKeyboardService.KEY_KEYBOARD_ORDER, "qwerty")
+        for (i in 0 until orderGroup.childCount) {
+            val button = orderGroup.getChildAt(i) as? android.widget.RadioButton ?: continue
+            if (button.tag?.toString() == savedOrder) {
+                orderGroup.check(button.id)
+                previewView.setKeyboardOrder(
+                    LanguageLayouts.KeyboardOrder.values().firstOrNull { it.code == savedOrder }
+                        ?: LanguageLayouts.KeyboardOrder.QWERTY
+                )
+            }
+        }
+        orderGroup.setOnCheckedChangeListener { _, checkedId ->
+            val code = findViewById<android.widget.RadioButton>(checkedId)?.tag?.toString() ?: "qwerty"
+            val order = LanguageLayouts.KeyboardOrder.values().firstOrNull { it.code == code }
+                ?: LanguageLayouts.KeyboardOrder.QWERTY
+            prefs.edit().putString(MinimalKeyboardService.KEY_KEYBOARD_ORDER, order.code).apply()
+            previewView.setKeyboardOrder(order)
+        }
+
+        autoCorrectSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_AUTO_CORRECT, true)
+        autoCorrectSwitch.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean(MinimalKeyboardService.KEY_AUTO_CORRECT, enabled).apply()
+        }
+        autocompleteSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_AUTOCOMPLETE, true)
+        previewView.autocompleteEnabled = autocompleteSwitch.isChecked
+        autocompleteSwitch.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean(MinimalKeyboardService.KEY_AUTOCOMPLETE, enabled).apply()
+            previewView.autocompleteEnabled = enabled
+        }
+        swipeTypingSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_SWIPE_TYPING, true)
+        previewView.swipeTypingEnabled = swipeTypingSwitch.isChecked
+        swipeTypingSwitch.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean(MinimalKeyboardService.KEY_SWIPE_TYPING, enabled).apply()
+            previewView.swipeTypingEnabled = enabled
         }
 
         spaceGlideSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_SPACE_GLIDE, true)
