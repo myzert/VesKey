@@ -552,7 +552,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("?123", action = KeyAction.MODE_SYMBOLS_1, weight = 1.35f, isSpecial = true),
             KeySpec("EMOJI", action = KeyAction.MODE_EMOJI, weight = 0.95f, isSpecial = true),
             KeySpec(",", ",", weight = 0.85f, isSpecial = true),
-            KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.2f),
+            KeySpec("VesKey", " ", action = KeyAction.SPACE, weight = 4.2f),
             KeySpec(".", ".", weight = 0.85f, isSpecial = true),
             KeySpec("ENTER", action = KeyAction.ENTER, weight = 1.4f, isSpecial = true)
         )
@@ -612,7 +612,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.35f, isSpecial = true),
             KeySpec("EMOJI", action = KeyAction.MODE_EMOJI, weight = 0.95f, isSpecial = true),
             KeySpec("<", "<", weight = 0.85f, isSpecial = true),
-            KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.2f),
+            KeySpec("VesKey", " ", action = KeyAction.SPACE, weight = 4.2f),
             KeySpec(">", ">", weight = 0.85f, isSpecial = true),
             KeySpec("ENTER", action = KeyAction.ENTER, weight = 1.4f, isSpecial = true)
         )

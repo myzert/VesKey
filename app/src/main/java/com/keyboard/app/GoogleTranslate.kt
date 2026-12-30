@@ -31,7 +31,7 @@ class GoogleTranslate {
                     requestMethod = "GET"
                     connectTimeout = 12_000
                     readTimeout = 12_000
-                    setRequestProperty("User-Agent", "KEYBOard Android IME")
+                    setRequestProperty("User-Agent", "VesKey Android IME")
                 }
                 if (connection.responseCode !in 200..299) error("Translation request failed")
                 val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }

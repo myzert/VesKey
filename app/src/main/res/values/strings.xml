@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">KEYBOard</string>
-    <string name="ime_name">KEYBOard</string>
+    <string name="app_name">VesKey</string>
+    <string name="ime_name">VesKey</string>
     <string name="subtype_en_us">English (US)</string>
-    <string name="settings_title">KEYBOard</string>
+    <string name="settings_title">VesKey</string>
     <string name="settings_back">← Back</string>
 
     <!-- Category Titles & Summaries -->
@@ -22,12 +22,12 @@
 
     <!-- Setup & Hardware -->
     <string name="onboarding_title">Initial Setup Required</string>
-    <string name="onboarding_summary">Complete these 2 quick steps to start using KEYBOard across your apps:</string>
-    <string name="pref_setup_enable">Enable KEYBOard</string>
+    <string name="onboarding_summary">Complete these 2 quick steps to start using VesKey across your apps:</string>
+    <string name="pref_setup_enable">Enable VesKey</string>
     <string name="pref_setup_default">Set Default Keyboard</string>
     <string name="ime_status_active">Status: Active default keyboard</string>
     <string name="ime_status_enabled">Status: Enabled (tap Set Default Keyboard to activate)</string>
-    <string name="ime_status_disabled">Status: Not enabled yet (tap Enable KEYBOard first)</string>
+    <string name="ime_status_disabled">Status: Not enabled yet (tap Enable VesKey first)</string>
     <string name="pref_auto_hide_title">Auto-hide on physical keyboard</string>
     <string name="pref_auto_hide_summary">Hide the virtual keyboard whenever a USB or Bluetooth keyboard is connected.</string>
     <string name="status_connected">Physical keyboard: Connected</string>
@@ -56,7 +56,7 @@
     <string name="pref_sound_upload">Upload Sound</string>
     <string name="pref_sound_clear">Clear Sound</string>
     <string name="pref_sound_volume_title">Sound volume</string>
-    <string name="setup_enable_first_toast">Please enable KEYBOard in System Settings first, then tap Set Default Keyboard.</string>
+    <string name="setup_enable_first_toast">Please enable VesKey in System Settings first, then tap Set Default Keyboard.</string>
     <string name="sound_uploaded_toast">Custom click sound saved!</string>
     <string name="sound_cleared_toast">Custom click sound removed.</string>
     <string name="pref_haptic_title">Key vibration (haptic)</string>

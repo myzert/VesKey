@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "KEYBOard"
+rootProject.name = "VesKey"
 include(":app")

@@ -1,94 +1,45 @@
-<p align="center">
-  <img src="icon-android-keyboard.svg" alt="KEYBOard Logo" width="112" height="112" />
-</p>
+# VesKey
 
-<h1 align="center">KeyBored</h1>
+**A fully loaded Android keyboard project.** VesKey carries the KEYBOard codebase forward with a broader set of typing tools, language layouts, translation, emoji, clipboard, and customization features. It is built as a feature-rich keyboard rather than a minimalist one.
 
-<p align="center">
-  Main development repository: <a href="https://github.com/myzert/KeyBored">github.com/myzert/KeyBored</a>
-</p>
-
-<p align="center">
-  Lightweight, open-source Android IME for phones and tablets with automatic physical keyboard detection, Google Translate, and built-in productivity tools.
-</p>
-
-<p align="center">
-  <a href="#features">Features</a> •
-  <a href="#project-structure">Project Structure</a> •
-  <a href="#build--setup">Build & Setup</a> •
-  <a href="#license">License</a>
-</p>
-
----
+Main repository: [github.com/myzert/VesKey](https://github.com/myzert/VesKey)
 
 ## Features
 
-- **Lightweight** — No telemetry, contacts, or storage permissions. Translation downloads no models and needs no API key; text is sent to Google over HTTPS for translation.
-- **Physical Keyboard Auto-Hide** — Detects USB OTG and Bluetooth keyboards in real time via `InputManager` and automatically hides the virtual keyboard (configurable in Settings).
-- **Multilingual Layouts** — Supports **EN**, **ID**, **JA (Romaji → Hiragana)**, **AR**, and **RU**. Long-press the **Spacebar** for quick switching or the system IME picker.
-- **Google Quick Translator** — Choose a target language, select text or leave the cursor in the field, then tap **Translate**. It translates the selection or current field and replaces the source only after Google returns a result. Uses a lightweight web request with no local language models or API key.
-- **Auto-Correct** — Applies suggestions from the Android spell checker when a word is finished. The app bundles no dictionary; users enable a spell checker and download its language dictionary from Android settings. Available languages depend on that provider.
-- **Typing Options** — Capitalizes the first letter in text fields and after sentence endings. Settings can turn auto-correct and swipe typing on or off; word suggestions stay tappable for manual replacement. Choose the language's default order, QWERTY, ABC, or ZYX.
-- **Gesture Delete** — Swipe left from the Delete key to remove the word before the cursor. Swipe typing adds a space after the word and runs auto-correct.
-- **More Latin Layouts** — Adds Spanish, French AZERTY, German QWERTZ, Portuguese, Italian, Turkish, Dutch, and Polish alongside English and Indonesian. Japanese Romaji, Arabic, and Russian remain available.
-- **Unicode Emoji Picker** — Expanded emoji sets with common skin-tone variants, filtered through Android's system emoji font to prevent missing glyph boxes, organized into 10 category tabs.
-- **Smart Input & Customization**
-  - **Auto Numpad** — Triggers on numeric/phone fields or manually from the Menu Grid.
-  - **Long-Press Popups** — Quick access to digits, fractions, superscripts, symbols, and Latin diacritics.
-  - **Text Editing D-Pad** — Built-in `Select All`, `Copy`, `Paste`, `Delete`, plus optional Spacebar cursor glide.
-  - **Interactive Resize** — Smooth drag handles directly on the keyboard or inside Settings.
-  - **Themes & Audio** — Light/Dark mode, optional custom wallpaper with dynamic palette extraction, 4 click sound profiles, and 3 vibration levels.
+- **Typing and correction:** Swipe Typing, optional automatic correction, and tappable word suggestions backed by the Android spell checker. Dictionary packs are enabled or downloaded by the user in Android settings.
+- **Layouts:** English, Indonesian, Spanish, French AZERTY, German QWERTZ, Portuguese, Italian, Turkish, Dutch, Polish, Japanese Romaji, Arabic, and Russian. Choose the language's default order, QWERTY, ABC, or ZYX.
+- **Translate in the current field:** Select text or leave the cursor in the chat field, choose a target language, and tap **Translate**. VesKey replaces the source only after Google returns a successful result. Translation uses a Google HTTPS request, with no local translation model or API key.
+- **Emoji:** Categorized emoji picker with common skin-tone variants.
+- **Clipboard:** Recent clips with persistent pins.
+- **Editing and gestures:** Text-edit D-pad, cursor movement from Space, and swipe-left word deletion from Delete.
+- **More keyboard tools:** Voice input, number row and numpad, long-press symbols and diacritics, function keys, themes, wallpaper, sound and haptic settings, resize, and one-handed mode.
+- **Hardware support:** Automatically hide the on-screen keyboard when a USB or Bluetooth keyboard is connected.
 
----
+## Build
 
-## Project Structure
+Build the debug APK with:
 
-```text
-app/src/main/
-├── AndroidManifest.xml
-├── res/
-│   ├── xml/method.xml                 # IME metadata
-│   ├── layout/                        # Keyboard & settings layouts
-│   └── values(-night)/                # Light/dark themes, strings & styles
-└── java/com/keyboard/app/
-    ├── MinimalKeyboardService.kt      # Core InputMethodService
-    ├── HardwareKeyboardMonitor.kt     # USB/BT keyboard detection
-    ├── KeyboardLayoutView.kt          # Canvas rendering & touch handler
-    ├── KeyboardIcons.kt               # Vector-style Canvas icons
-    ├── EmojiData.kt                   # Categorized emoji dataset
-    ├── KeyPopupData.kt                # Diacritics, digits & symbols
-    ├── LanguageLayouts.kt             # Multilingual keymaps
-    ├── TranslateData.kt               # Translation language names and codes
-    ├── GoogleTranslate.kt             # Lightweight Google Translate HTTPS client
-    ├── AutoCorrector.kt               # Android spell checker integration
-    ├── SoundFeedback.kt               # Audio & haptic feedback
-    └── SettingsActivity.kt            # Settings UI & live preview
-```
-
----
-
-## Build & Setup
-
-### GitHub Actions CI
-Pushing to `main` (or a `v*` tag) triggers `.github/workflows/build.yml` to build `app-debug.apk` and `app-release-unsigned.apk`, upload artifacts, and publish them to **GitHub Releases**.
-
-### Local Build
 ```bash
 ./gradlew assembleDebug
 ```
 
-### Enable via ADB
-```bash
-adb shell ime enable com.keyboard.app/.MinimalKeyboardService
-adb shell ime set com.keyboard.app/.MinimalKeyboardService
+GitHub Actions builds debug and unsigned release APKs when changes are pushed to `main` or a version tag is pushed.
+
+## Project structure
+
+```text
+app/src/main/java/com/keyboard/app/
+├── MinimalKeyboardService.kt  # Android InputMethodService and text handling
+├── KeyboardLayoutView.kt      # Keyboard drawing, touch input, and panels
+├── LanguageLayouts.kt         # Keyboard layouts
+├── EmojiData.kt               # Emoji data
+├── GoogleTranslate.kt         # Google Translate HTTPS client
+├── AutoCorrector.kt           # Android spell checker integration
+└── SettingsActivity.kt        # Keyboard settings
 ```
 
----
+## License and source
 
-## License
+VesKey is licensed under [GNU GPL v3](LICENSE).
 
-This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for details.
-
----
-
-Powered by [Toramadscientist/KEYBOard](https://github.com/Toramadscientist/KEYBOard).
+Powered by the original [Toramadscientist/KEYBOard](https://github.com/Toramadscientist/KEYBOard) project.
